@@ -5,12 +5,39 @@ const KIND = { daily: "Daily", habit: "Habit", fight: "Inner fight" };
 const TIERS = [["standard", "Standard", "coins"], ["pseudo", "Pseudo-Legendary", "pseudo"], ["mythical", "Mythical", "pseudo"], ["legendary", "Legendary", "legendary"]];
 const ITEM = { stone: "Stone", trade: "Link Cable", mega: "Mega Stone" };
 let S = load(), tab = "tasks", kind = "daily", draft = "", days = "", detail = null, tt;
+let menu = false, loginErr = "", em = "", pw = "", syncT, dirty = false, last = ser(S);
 
 function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) return s; } catch (e) {}
   const n = newState(); n.daily = {}; n.partner = null; return n;
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+// updatedAt is ignored when checking for changes, so just opening the app never counts as an edit
+function ser(s) { return JSON.stringify(s, (k, v) => (k === "updatedAt" ? undefined : v)); }
+function save() {
+  const j = ser(S);
+  if (j === last) return;
+  last = j; S.updatedAt = Date.now();
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  if (cloud.user) { dirty = true; clearTimeout(syncT); syncT = setTimeout(sync, 800); }
+}
+async function sync() {
+  if (!cloud.user || !dirty) return;
+  try { await cloud.push(S); dirty = false; } catch (e) { toast("Offline, will sync later"); }
+}
+window.addEventListener("online", sync);
+// Newest save wins: pull cloud copy if it's newer, otherwise push ours up.
+async function pullCloud() {
+  if (!cloud.user) return;
+  try {
+    const r = await cloud.pull();
+    if (r && (r.updatedAt || 0) > (S.updatedAt || 0)) {
+      S = r; last = ser(S);
+      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+      toast("Synced from cloud");
+    } else { dirty = true; await sync(); }
+  } catch (e) { toast(e.message); }
+  render();
+}
 function today() {
   const d = new Date(), p = (n) => String(n).padStart(2, "0");
   return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
@@ -120,12 +147,38 @@ function modal() {
 }
 
 function render() {
+  if (!cloud.user) { $("#app").innerHTML = viewLogin(); return; }
   settle(S, today());
   const has = S.pokemon.length;
   const body = !has ? viewStarter() : tab === "tasks" ? viewTasks() : tab === "pokemon" ? viewParty() : viewShop();
   $("#app").innerHTML =
-    '<header><div class="ball"></div><h1>POKÉ QUEST</h1><div class="chips">' + chip("c1", S.coins, "COIN") + chip("c2", S.pseudo, "PSEUDO") + chip("c3", S.legendary, "LEGEND") + "</div></header><main>" + body + "</main>" +
-    (has ? "<nav>" + [["tasks", "Tasks"], ["pokemon", "Pokémon"], ["shop", "Shop"]].map((t) => '<button class="' + (tab === t[0] ? "on" : "") + '" onclick="tab=\'' + t[0] + '\';render()">' + t[1] + "</button>").join("") + "</nav>" : "") + modal();
+    '<header><div class="ball"></div><h1>POKÉ QUEST</h1><div class="chips">' + chip("c1", S.coins, "COIN") + chip("c2", S.pseudo, "PSEUDO") + chip("c3", S.legendary, "LEGEND") + '</div><button class="gear" onclick="menu=true;render()">⚙</button></header><main>' + body + "</main>" +
+    (has ? "<nav>" + [["tasks", "Tasks"], ["pokemon", "Pokémon"], ["shop", "Shop"]].map((t) => '<button class="' + (tab === t[0] ? "on" : "") + '" onclick="tab=\'' + t[0] + '\';render()">' + t[1] + "</button>").join("") + "</nav>" : "") + modal() + menuModal();
   save();
 }
+
+// ---------- account ----------
+function viewLogin() {
+  return '<header><div class="ball"></div><h1>POKÉ QUEST</h1></header><main><section class="panel"><h2>Trainer login</h2>' +
+    '<input type="email" placeholder="Email" value="' + esc(em) + '" oninput="em=this.value">' +
+    '<input type="password" placeholder="Password" oninput="pw=this.value" onkeydown="if(event.key===\'Enter\')doLogin()">' +
+    (loginErr ? '<p class="warn">' + esc(loginErr) + "</p>" : "") + '<button class="btn" onclick="doLogin()">Log in</button></section></main>';
+}
+async function doLogin() {
+  try { await cloud.login(em.trim(), pw); loginErr = ""; pw = ""; await pullCloud(); }
+  catch (e) { loginErr = e.message; render(); }
+}
+function menuModal() {
+  if (!menu) return "";
+  return '<div class="ov" onclick="if(event.target===this){menu=false;render()}"><div class="panel sheet"><h2>Trainer</h2><p>' + esc(cloud.user.email || "") +
+    '</p><button class="btn" onclick="exportSave()">Export backup</button><button class="btn ghost" onclick="act(logout)">Log out</button><button class="btn ghost" onclick="menu=false;render()">Close</button></div></div>';
+}
+function exportSave() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: "application/json" }));
+  a.download = "pokequest-backup-" + today() + ".json"; a.click();
+}
+function logout() { cloud.logout(); menu = false; }
+
 render();
+pullCloud();
