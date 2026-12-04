@@ -2,6 +2,13 @@
 // Put firered-leafgreen.png next to index.html.
 const SHEET = { file: "firered-leafgreen.png", cell: 64, cols: 16, width: 1024, height: 640 };
 
+// Galarian forms sheet: 5 columns x 4 rows of 96px cells, shown at `fit` x size to sit well next to the 64px sprites.
+const FORM_SHEET = { file: "galarian-forms.png", cell: 96, cols: 5, width: 480, height: 384, fit: 0.75 };
+const FORM_CELLS = [
+  "Meowth (Galarian)", "Ponyta (Galarian)", "Rapidash (Galarian)", "Slowpoke (Galarian)", "Slowbro (Galarian)",
+  "Farfetch'd (Galarian)", "Weezing (Galarian)", "Mr. Mime (Galarian)", "Articuno (Galarian)", "Zapdos (Galarian)", "Moltres (Galarian)",
+];
+
 const DEX = [
   "Bulbasaur", "Ivysaur", "Venusaur", "Charmander", "Charmeleon", "Charizard", "Squirtle", "Wartortle", "Blastoise", "Caterpie",
   "Metapod", "Butterfree", "Weedle", "Kakuna", "Beedrill", "Pidgey", "Pidgeotto", "Pidgeot", "Rattata", "Raticate",
@@ -32,6 +39,16 @@ function parseName(name) {
 // plus a form label (form !== null) until we add real art for them.
 function spriteInfo(name, scale) {
   scale = scale || 2;
+  const k = FORM_CELLS.indexOf(name);
+  if (k >= 0) {
+    const f = FORM_SHEET, px = f.cell * f.fit * scale;
+    return {
+      style: "display:inline-block;width:" + px + "px;height:" + px + "px;" +
+        "background:url(" + f.file + ") -" + (k % f.cols) * px + "px -" + Math.floor(k / f.cols) * px + "px / " +
+        f.width * f.fit * scale + "px " + f.height * f.fit * scale + "px no-repeat;image-rendering:pixelated;",
+      form: null,
+    };
+  }
   const p = parseName(name);
   const i = DEX.indexOf(p.base);
   if (i < 0) throw new Error("No sprite for " + name);
