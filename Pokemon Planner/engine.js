@@ -29,8 +29,14 @@ function addExp(state, pokeId, amount) {
 // ---------- daily tasks: coins + EXP to the Pokemon you choose ----------
 function completeDaily(state, pokeId) {
   state.coins += CFG.daily.coinsPerTask;
-  const share = Math.round(CFG.daily.expPerTask * CFG.expShare);
-  (state.team || []).forEach((id) => { if (id !== pokeId) addExp(state, id, share); });
+  const others = (state.team || []).filter((id) => id !== pokeId);
+  const top = Math.max.apply(null, state.pokemon.filter((q) => q.id === pokeId || others.indexOf(q.id) >= 0).map((q) => q.level));
+  const s = CFG.expShare;
+  others.forEach((id) => {
+    const q = state.pokemon.find((x) => x.id === id);
+    const ratio = Math.min(s.max, s.base + s.perLevelBehind * (top - q.level));
+    addExp(state, id, Math.round(CFG.daily.expPerTask * ratio));
+  });
   return addExp(state, pokeId, CFG.daily.expPerTask);
 }
 
