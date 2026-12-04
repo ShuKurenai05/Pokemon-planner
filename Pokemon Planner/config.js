@@ -16,6 +16,10 @@ const CONFIG = {
   // optional evolutions: paid in daily coins, applied immediately
   itemCosts: { stone: 20, trade: 30, mega: 60 },
 
+  // team members (other than your partner) get this share of daily-task EXP
+  expShare: 0.4,
+  teamSize: 6,
+
   startLevel: 1,
   maxLevel: 100,
   expToNext: (level) => 10 + 3 * level,
