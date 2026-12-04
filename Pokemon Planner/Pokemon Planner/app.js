@@ -1,0 +1,184 @@
+// UI only. All game rules live in engine.js / config.js.
+const KEY = "pokequest_v1";
+const STARTERS = ["Bulbasaur", "Charmander", "Squirtle", "Pikachu"];
+const KIND = { daily: "Daily", habit: "Habit", fight: "Inner fight" };
+const TIERS = [["standard", "Standard", "coins"], ["pseudo", "Pseudo-Legendary", "pseudo"], ["mythical", "Mythical", "pseudo"], ["legendary", "Legendary", "legendary"]];
+const ITEM = { stone: "Stone", trade: "Link Cable", mega: "Mega Stone" };
+let S = load(), tab = "tasks", kind = "daily", draft = "", days = "", detail = null, tt;
+let menu = false, loginErr = "", em = "", pw = "", syncT, dirty = false, last = ser(S);
+
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) return s; } catch (e) {}
+  const n = newState(); n.daily = {}; n.partner = null; return n;
+}
+// updatedAt is ignored when checking for changes, so just opening the app never counts as an edit
+function ser(s) { return JSON.stringify(s, (k, v) => (k === "updatedAt" ? undefined : v)); }
+function save() {
+  const j = ser(S);
+  if (j === last) return;
+  last = j; S.updatedAt = Date.now();
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  if (cloud.user) { dirty = true; clearTimeout(syncT); syncT = setTimeout(sync, 800); }
+}
+async function sync() {
+  if (!cloud.user || !dirty) return;
+  try { await cloud.push(S); dirty = false; } catch (e) { toast("Offline, will sync later"); }
+}
+window.addEventListener("online", sync);
+// Newest save wins: pull cloud copy if it's newer, otherwise push ours up.
+async function pullCloud() {
+  if (!cloud.user) return;
+  try {
+    const r = await cloud.pull();
+    if (r && (r.updatedAt || 0) > (S.updatedAt || 0)) {
+      S = r; last = ser(S);
+      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+      toast("Synced from cloud");
+    } else { dirty = true; await sync(); }
+  } catch (e) { toast(e.message); }
+  render();
+}
+function today() {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function toast(m) {
+  const t = $("#toast"); t.textContent = m; t.classList.add("show");
+  clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 2800);
+}
+function act(fn) { try { fn(); } catch (e) { toast(e.message); } render(); }
+function partner() { return S.pokemon.find((p) => p.id === S.partner) || S.pokemon[0] || null; }
+
+const spr = (n, sc) => { const i = spriteInfo(n, sc); return '<span class="sw"><span style="' + i.style + '"></span>' + (i.form ? '<em class="form">' + esc(i.form) + "</em>" : "") + "</span>"; };
+const bar = (pct) => '<div class="bar"><i style="width:' + Math.min(100, pct) + '%"></i></div>';
+const expBar = (p) => bar((100 * p.exp) / CFG.expToNext(p.level));
+const chip = (c, n, l) => '<span class="chip ' + c + '"><b></b>' + n + " <small>" + l + "</small></span>";
+
+// ---------- actions ----------
+function pickStarter(n) {
+  const p = { id: S.nextId++, species: n, tier: "standard", level: CFG.startLevel, exp: 0 };
+  S.pokemon.push(p); S.partner = p.id;
+}
+function addItem() {
+  const n = draft.trim(); if (!n) throw new Error("Name your task first!");
+  if (kind === "daily") { (S.daily[today()] = S.daily[today()] || []).push({ id: S.nextId++, name: n, done: false }); }
+  else addTask(S, kind, n, parseInt(days, 10) || 0, today());
+  draft = ""; days = "";
+}
+function doDaily(id) {
+  const t = (S.daily[today()] || []).find((x) => x.id === id), p = partner();
+  if (!t || t.done || !p) return;
+  const was = p.species, lv = p.level;
+  completeDaily(S, p.id); t.done = true;
+  toast(p.species !== was ? was + " evolved into " + p.species + "!" : p.level > lv ? p.species + " grew to Lv " + p.level + "!" : "+" + CFG.daily.coinsPerTask + " coin, +" + CFG.daily.expPerTask + " EXP");
+}
+function doDay(id) {
+  const t = S.tasks.find((x) => x.id === id);
+  completeTaskDay(S, id, today());
+  toast(t.bonus ? "Task cleared! Bonus +" + t.bonus : "+" + CFG[t.kind].perDay + " " + CFG[t.kind].currency);
+}
+function buy(tier, i) {
+  const n = unlockable(tier)[i];
+  if (!confirm("Unlock " + n + " for " + CFG.costs[tier] + "?")) return;
+  toast(unlock(S, n).species + " joined your team!");
+}
+function evo(pid, k) {
+  const p = S.pokemon.find((x) => x.id === pid), was = p.species;
+  evolveWithItem(S, pid, SP[was].evolutions[k].to);
+  toast(was + " became " + p.species + "!");
+}
+
+// ---------- views ----------
+function viewStarter() {
+  return '<section class="panel"><h2>Choose your partner!</h2><p>Your daily tasks give EXP to this Pokémon.</p><div class="grid">' +
+    STARTERS.map((n) => '<button class="card" onclick="act(()=>pickStarter(\'' + n + '\'))">' + spr(n, 1.5) + "<b>" + n + "</b></button>").join("") + "</div></section>";
+}
+
+function taskCard(t) {
+  const c = CFG[t.kind], i = dayDiff(t.startDate, today()), over = Math.min(t.days, Math.max(i, 0));
+  let miss = 0; for (let d = 0; d < over; d++) if (t.done.indexOf(d) < 0) miss++;
+  const full = c.bonusPerDay * t.days, ok = t.done.indexOf(i) >= 0;
+  const bonus = miss === 0 ? "Perfect so far: bonus +" + full : miss === 1 ? "1 miss: bonus cut to +" + Math.round(full * CFG.bonusAfterOneMiss) : "Bonus lost";
+  return '<div class="panel"><b>' + esc(t.name) + "</b> <small>Day " + Math.min(i + 1, t.days) + "/" + t.days + " · " + miss + " missed</small>" +
+    bar((100 * t.done.length) / t.days) + '<small class="' + (miss ? "warn" : "good") + '">' + bonus + "</small>" +
+    '<button class="btn" ' + (ok ? "disabled" : "") + ' onclick="act(()=>doDay(' + t.id + '))">' + (ok ? "Done today ✓" : "Complete today") + "</button></div>";
+}
+
+function viewTasks() {
+  const p = partner(), list = S.daily[today()] || [], c = CFG[kind];
+  let h = '<section class="panel row">' + spr(p.species, 1.5) + '<div class="grow"><b>' + esc(p.species) + "</b> <small>Lv " + p.level + "</small>" + expBar(p) +
+    '<select onchange="S.partner=+this.value;render()">' + S.pokemon.map((q) => '<option value="' + q.id + '"' + (q.id === p.id ? " selected" : "") + ">" + esc(q.species) + " Lv " + q.level + "</option>").join("") + "</select></div></section>";
+  h += '<section class="panel"><div class="seg">' + Object.keys(KIND).map((k) => '<button class="' + (k === kind ? "on" : "") + '" onclick="kind=\'' + k + '\';render()">' + KIND[k] + "</button>").join("") + "</div>" +
+    '<input placeholder="New ' + KIND[kind].toLowerCase() + ' task..." value="' + esc(draft) + '" oninput="draft=this.value">' +
+    (kind === "daily" ? "<small>+" + CFG.daily.coinsPerTask + " coin and +" + CFG.daily.expPerTask + " EXP each</small>"
+      : '<input type="number" min="' + c.minDays + '" placeholder="Days (min ' + c.minDays + ')" value="' + esc(days) + '" oninput="days=this.value"><small>+' + c.perDay + " " + c.currency + "/day, +" + c.bonusPerDay + "/day bonus for a perfect run</small>") +
+    '<button class="btn" onclick="act(addItem)">Add task</button></section>';
+  h += "<h3>Daily</h3>" + (list.length ? list.map((t) => '<div class="panel task' + (t.done ? " done" : "") + '"><button class="ck" onclick="act(()=>doDaily(' + t.id + '))">' + (t.done ? "✓" : "") + "</button><span>" + esc(t.name) + "</span></div>").join("") : '<p class="empty">No daily tasks yet. Add some above!</p>');
+  [["habit", "Habit builder"], ["fight", "Inner fights"]].forEach((k) => {
+    const ts = S.tasks.filter((t) => t.kind === k[0] && t.status === "active");
+    h += "<h3>" + k[1] + "</h3>" + (ts.map(taskCard).join("") || '<p class="empty">None active.</p>');
+  });
+  return h;
+}
+
+function viewParty() {
+  return '<div class="grid">' + S.pokemon.map((p) => '<button class="card" onclick="detail=' + p.id + ';render()">' + (p.id === S.partner ? '<i class="star">★</i>' : "") + spr(p.species, 1.5) +
+    "<b>" + esc(p.species) + "</b><small>Lv " + p.level + "</small>" + expBar(p) + '<span class="tier ' + p.tier + '">' + p.tier + "</span></button>").join("") + "</div>";
+}
+
+function viewShop() {
+  return TIERS.map((t) => {
+    const c = CFG.costs[t[0]];
+    return "<h3>" + t[1] + " <small>" + c + " " + t[2] + "</small></h3><div class=\"grid\">" +
+      unlockable(t[0]).map((n, i) => '<button class="card' + (S[t[2]] >= c ? "" : " lock") + '" onclick="act(()=>buy(\'' + t[0] + "'," + i + '))">' + spr(n, 1) + "<b>" + esc(n) + "</b></button>").join("") + "</div>";
+  }).join("");
+}
+
+function modal() {
+  const p = S.pokemon.find((x) => x.id === detail); if (!p) return "";
+  const evs = SP[p.species].evolutions.map((e, k) => e.method === "level"
+    ? "<p>Evolves into <b>" + esc(e.to) + "</b> at Lv " + e.level + " (automatic)</p>"
+    : '<button class="btn" onclick="act(()=>evo(' + p.id + "," + k + '))">' + ITEM[e.method] + " → " + esc(e.to) + " · " + CFG.itemCosts[e.method] + " coins</button>").join("");
+  return '<div class="ov" onclick="if(event.target===this){detail=null;render()}"><div class="panel sheet">' + spr(p.species, 3) + "<h2>" + esc(p.species) + " <small>Lv " + p.level + "</small></h2>" + expBar(p) +
+    '<span class="tier ' + p.tier + '">' + p.tier + "</span>" + (evs || "<p>Fully evolved.</p>") +
+    '<button class="btn" onclick="S.partner=' + p.id + ';detail=null;render()">Make partner</button><button class="btn ghost" onclick="detail=null;render()">Close</button></div></div>';
+}
+
+function render() {
+  if (!cloud.user) { $("#app").innerHTML = viewLogin(); return; }
+  settle(S, today());
+  const has = S.pokemon.length;
+  const body = !has ? viewStarter() : tab === "tasks" ? viewTasks() : tab === "pokemon" ? viewParty() : viewShop();
+  $("#app").innerHTML =
+    '<header><div class="ball"></div><h1>POKÉ QUEST</h1><div class="chips">' + chip("c1", S.coins, "COIN") + chip("c2", S.pseudo, "PSEUDO") + chip("c3", S.legendary, "LEGEND") + '</div><button class="gear" onclick="menu=true;render()">⚙</button></header><main>' + body + "</main>" +
+    (has ? "<nav>" + [["tasks", "Tasks"], ["pokemon", "Pokémon"], ["shop", "Shop"]].map((t) => '<button class="' + (tab === t[0] ? "on" : "") + '" onclick="tab=\'' + t[0] + '\';render()">' + t[1] + "</button>").join("") + "</nav>" : "") + modal() + menuModal();
+  save();
+}
+
+// ---------- account ----------
+function viewLogin() {
+  return '<header><div class="ball"></div><h1>POKÉ QUEST</h1></header><main><section class="panel"><h2>Trainer login</h2>' +
+    '<input type="email" placeholder="Email" value="' + esc(em) + '" oninput="em=this.value">' +
+    '<input type="password" placeholder="Password" oninput="pw=this.value" onkeydown="if(event.key===\'Enter\')doLogin()">' +
+    (loginErr ? '<p class="warn">' + esc(loginErr) + "</p>" : "") + '<button class="btn" onclick="doLogin()">Log in</button></section></main>';
+}
+async function doLogin() {
+  try { await cloud.login(em.trim(), pw); loginErr = ""; pw = ""; await pullCloud(); }
+  catch (e) { loginErr = e.message; render(); }
+}
+function menuModal() {
+  if (!menu) return "";
+  return '<div class="ov" onclick="if(event.target===this){menu=false;render()}"><div class="panel sheet"><h2>Trainer</h2><p>' + esc(cloud.user.email || "") +
+    '</p><button class="btn" onclick="exportSave()">Export backup</button><button class="btn ghost" onclick="act(logout)">Log out</button><button class="btn ghost" onclick="menu=false;render()">Close</button></div></div>';
+}
+function exportSave() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: "application/json" }));
+  a.download = "pokequest-backup-" + today() + ".json"; a.click();
+}
+function logout() { cloud.logout(); menu = false; }
+
+render();
+pullCloud();

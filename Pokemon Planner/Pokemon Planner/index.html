@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Poké Quest</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<style>
+:root{--red:#e3350d;--dk:#8f1d05;--ink:#2a2a40;--cream:#f7f0d4;--blue:#3b6fd4;--gold:#f5b700;--px:"Press Start 2P","Courier New",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#1b1f3b;background-image:radial-gradient(#27305a 2px,transparent 2px);background-size:24px 24px;font:14px/1.4 "Trebuchet MS",Verdana,sans-serif;color:var(--ink)}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--red);border-bottom:4px solid var(--dk)}
+.ball{position:relative;width:30px;height:30px;border:3px solid #222;border-radius:50%;background:linear-gradient(#e3350d 44%,#222 44% 56%,#fff 56%)}
+.ball:after{content:"";position:absolute;left:8px;top:8px;width:8px;height:8px;border:3px solid #222;border-radius:50%;background:#fff}
+h1{flex:1;margin:0;font:13px var(--px);color:#fff;text-shadow:2px 2px 0 var(--dk)}
+.chips{display:flex;gap:6px}
+.chip{background:rgba(0,0,0,.35);color:#fff;border-radius:12px;padding:4px 8px;font:9px var(--px)}
+.chip b{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}.chip small{font-size:6px;opacity:.8}
+.gear{width:30px;height:30px;border:0;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;font-size:15px;cursor:pointer}
+.c1 b{background:#f5b700}.c2 b{background:#7aa7ff}.c3 b{background:#ff9d2e}
+main{max-width:720px;margin:0 auto;padding:12px 12px 100px}
+.panel{background:var(--cream);border:3px solid var(--ink);border-radius:10px;box-shadow:0 4px 0 rgba(0,0,0,.4);padding:10px;margin:0 0 12px}
+h2{font:12px/1.6 var(--px);margin:0 0 8px}h3{font:11px/1.6 var(--px);color:#fff;margin:16px 0 8px}h3 small{color:#ffd86b;font-size:8px}
+.row{display:flex;gap:10px;align-items:center}.grow{flex:1;min-width:0}
+.bar{height:8px;background:var(--ink);border-radius:5px;overflow:hidden;margin:5px 0}.bar i{display:block;height:100%;background:linear-gradient(#6ec1ff,#2f7fd8)}
+.btn{display:block;width:100%;margin-top:8px;padding:11px;border:3px solid var(--ink);border-radius:8px;background:#4cb050;color:#fff;font:10px var(--px);box-shadow:0 4px 0 #1f6b2a;cursor:pointer}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #1f6b2a}.btn:disabled{background:#999;box-shadow:0 4px 0 #666}
+.ghost{background:#d9d2b0;color:var(--ink);box-shadow:0 4px 0 #8c8566}
+input,select{width:100%;padding:9px;border:3px solid var(--ink);border-radius:8px;background:#fff;font:inherit;margin-top:6px}
+.seg{display:flex;gap:6px}.seg button{flex:1;padding:9px 2px;border:3px solid var(--ink);border-radius:8px;background:#fff;font:8px var(--px);cursor:pointer}.seg .on{background:var(--red);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.card{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;background:var(--cream);border:3px solid var(--ink);border-radius:10px;box-shadow:0 4px 0 rgba(0,0,0,.4);font:inherit;color:var(--ink);cursor:pointer}
+.card b{font-size:12px}.card .bar{width:80%}.lock{opacity:.5}
+.star{position:absolute;top:2px;right:6px;color:var(--gold);font-style:normal;text-shadow:1px 1px 0 var(--ink)}
+.task{display:flex;align-items:center;gap:10px}.task.done span{text-decoration:line-through;opacity:.6}
+.ck{flex:none;width:34px;height:34px;border-radius:50%;border:3px solid var(--ink);background:linear-gradient(#e3350d 44%,#222 44% 56%,#fff 56%);color:#fff;font:bold 16px sans-serif;cursor:pointer}
+.done .ck{background:#4cb050}
+.tier{display:inline-block;padding:3px 6px;border-radius:6px;background:#777;color:#fff;font:7px var(--px);text-transform:uppercase}
+.pseudo{background:var(--blue)}.mythical{background:#d94fb0}.legendary{background:#e39b00}
+.warn{color:#c0392b}.good{color:#1f7a2c}.empty{color:#cfd4ff;margin:0 0 12px}
+.sw{position:relative;display:inline-block}
+.form{position:absolute;left:0;right:0;bottom:0;padding:2px;background:rgba(42,42,64,.85);color:#fff;font:7px var(--px);font-style:normal;text-align:center}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:var(--dk);border-top:4px solid #222;padding-bottom:env(safe-area-inset-bottom,0)}
+nav button{flex:1;padding:15px 0;border:0;background:none;color:#ffd1c4;font:9px var(--px);cursor:pointer}nav .on{background:var(--red);color:#fff}
+#toast{position:fixed;left:50%;bottom:80px;z-index:20;max-width:90%;padding:10px 14px;background:#fff;border:4px double var(--ink);border-radius:8px;font:9px/1.6 var(--px);opacity:0;pointer-events:none;transform:translate(-50%,20px);transition:.25s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.ov{position:fixed;top:0;right:0;bottom:0;left:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.65)}
+.sheet{width:100%;max-width:380px;max-height:90vh;overflow:auto;text-align:center}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<script src="config.js"></script>
+<script src="species.js"></script>
+<script src="engine.js"></script>
+<script src="sprites.js"></script>
+<script src="cloud.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
