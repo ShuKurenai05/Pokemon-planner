@@ -40,6 +40,16 @@ function completeDaily(state, pokeId) {
   return addExp(state, pokeId, CFG.daily.expPerTask);
 }
 
+// Bonus once per day when every daily task is done (and there were at least minTasks of them).
+function dailyClear(state, list, today, pokeId) {
+  const c = CFG.dailyClear;
+  if (state.clearedOn === today || list.length < c.minTasks || list.some((t) => !t.done)) return false;
+  state.clearedOn = today;
+  state.coins += c.coins;
+  addExp(state, pokeId, c.exp);
+  return true;
+}
+
 // ---------- team of up to 6 ----------
 function setTeamMember(state, pokeId, on) {
   state.team = state.team || [];
@@ -124,4 +134,4 @@ function evolveWithItem(state, pokeId, target) {
 }
 
 if (typeof module !== "undefined")
-  module.exports = { newState, addExp, completeDaily, setTeamMember, addTask, completeTaskDay, settle, unlock, evolveWithItem, dayDiff };
+  module.exports = { newState, addExp, completeDaily, dailyClear, setTeamMember, addTask, completeTaskDay, settle, unlock, evolveWithItem, dayDiff };
