@@ -5,6 +5,7 @@ const KIND = { daily: "Daily", habit: "Habit", fight: "Inner fight" };
 const TIERS = [["standard", "Standard", "coins"], ["pseudo", "Pseudo-Legendary", "pseudo"], ["mythical", "Mythical", "pseudo"], ["legendary", "Legendary", "legendary"]];
 const ITEM = { stone: "Stone", trade: "Link Cable", mega: "Mega Stone" };
 let S = load(), tab = "tasks", kind = "daily", draft = "", days = "", detail = null, tt;
+let br = null, pv = {};
 let menu = false, loginErr = "", em = "", pw = "", syncT, dirty = false, last = ser(S);
 
 function load() {
@@ -114,7 +115,7 @@ function viewTasks() {
     '<select onchange="S.partner=+this.value;render()">' + S.pokemon.map((q) => '<option value="' + q.id + '"' + (q.id === p.id ? " selected" : "") + ">" + esc(q.species) + " Lv " + q.level + "</option>").join("") + "</select></div></section>";
   h += '<section class="panel"><div class="seg">' + Object.keys(KIND).map((k) => '<button class="' + (k === kind ? "on" : "") + '" onclick="kind=\'' + k + '\';render()">' + KIND[k] + "</button>").join("") + "</div>" +
     '<input placeholder="New ' + KIND[kind].toLowerCase() + ' task..." value="' + esc(draft) + '" oninput="draft=this.value">' +
-    (kind === "daily" ? "<small>+" + CFG.daily.coinsPerTask + " coin and +" + CFG.daily.expPerTask + " EXP each (team members +" + Math.round(CFG.daily.expPerTask * CFG.expShare) + ")</small>"
+    (kind === "daily" ? "<small>+" + CFG.daily.coinsPerTask + " coin and +" + CFG.daily.expPerTask + " EXP each (team members +" + Math.round(CFG.daily.expPerTask * CFG.expShare.base) + " or more)</small>"
       : '<input type="number" min="' + c.minDays + '" placeholder="Days (min ' + c.minDays + ')" value="' + esc(days) + '" oninput="days=this.value"><small>+' + c.perDay + " " + c.currency + "/day, +" + c.bonusPerDay + "/day bonus for a perfect run</small>") +
     '<button class="btn" onclick="act(addItem)">Add task</button></section>';
   h += "<h3>Daily</h3>" + (list.length ? list.map((t) => '<div class="panel task' + (t.done ? " done" : "") + '"><button class="ck" onclick="act(()=>doDaily(' + t.id + '))">' + (t.done ? "✓" : "") + "</button><span>" + esc(t.name) + "</span></div>").join("") : '<p class="empty">No daily tasks yet. Add some above!</p>');
@@ -154,11 +155,63 @@ function render() {
   if (!cloud.user) { $("#app").innerHTML = viewLogin(); return; }
   settle(S, today());
   const has = S.pokemon.length;
-  const body = !has ? viewStarter() : tab === "tasks" ? viewTasks() : tab === "pokemon" ? viewParty() : viewShop();
+  const body = !has ? viewStarter() : tab === "tasks" ? viewTasks() : tab === "pokemon" ? viewParty() : tab === "battle" ? viewBattle() : viewShop();
   $("#app").innerHTML =
     '<header><div class="ball"></div><h1>POKÉ QUEST</h1><div class="chips">' + chip("c1", S.coins, "COIN") + chip("c2", S.pseudo, "PSEUDO") + chip("c3", S.legendary, "LEGEND") + '</div><button class="gear" onclick="menu=true;render()">⚙</button></header><main>' + body + "</main>" +
-    (has ? "<nav>" + [["tasks", "Tasks"], ["pokemon", "Pokémon"], ["shop", "Shop"]].map((t) => '<button class="' + (tab === t[0] ? "on" : "") + '" onclick="tab=\'' + t[0] + '\';render()">' + t[1] + "</button>").join("") + "</nav>" : "") + modal() + menuModal();
+    (has ? "<nav>" + [["tasks", "Tasks"], ["pokemon", "Pokémon"], ["battle", "Battle"], ["shop", "Shop"]].map((t) => '<button class="' + (tab === t[0] ? "on" : "") + '" onclick="tab=\'' + t[0] + '\';render()">' + t[1] + "</button>").join("") + "</nav>" : "") + modal() + menuModal() + battleModal();
   save();
+}
+
+// ---------- battle ----------
+const LABEL = { coins: "coins", pseudo: "pseudo tokens", legendary: "legendary tokens" };
+const toF = (t) => t.team.map((x) => ({ name: x[0], level: x[1] }));
+function chance(t) {
+  const mine = teamFromState(S), key = t.id + "|" + mine.map((f) => f.name + f.level).join(",");
+  if (Object.keys(pv).length > 300) pv = {};
+  if (!(key in pv)) pv[key] = winChance(mine, toF(t));
+  return pv[key];
+}
+const pct = (c) => '<b class="' + (c >= 0.7 ? "good" : c >= 0.4 ? "mid" : "warn") + '">' + Math.round(c * 100) + "% win chance</b>";
+const trow = (team) => '<div class="trow">' + team.map((x) => '<span class="tm">' + spr(x[0], 0.75) + "<small>Lv " + x[1] + "</small></span>").join("") + "</div>";
+const prize = (r) => "First win: +" + r.amount + " " + LABEL[r.currency];
+
+function viewBattle() {
+  const has = (S.team || []).length, beaten = S.beaten || {}, tried = S.tried || {}, td = today();
+  const badges = KANTO.gyms.filter((g) => beaten[g.id]).length;
+  let h = '<section class="panel"><b>Your team</b> <small>(' + has + "/" + CFG.teamSize + ")</small>" +
+    (has ? '<div class="trow">' + S.team.map((id) => { const p = S.pokemon.find((x) => x.id === id); return '<span class="tm">' + spr(p.species, 0.75) + "<small>Lv " + p.level + "</small></span>"; }).join("") + "</div>"
+      : '<p class="empty" style="color:var(--ink)">No team yet. Open a Pokémon and tap Add to team.</p>') +
+    "<div>" + KANTO.gyms.map((g) => '<span class="bdg' + (beaten[g.id] ? " on" : "") + '" title="' + esc(g.badge) + '"></span>').join("") + " <small>" + badges + "/8 badges</small></div></section>";
+  h += "<h3>Kanto gyms</h3>";
+  KANTO.gyms.forEach((t) => {
+    const used = tried[t.id] === td;
+    h += '<div class="panel"><b>' + esc(t.name) + "</b> <small>" + esc(t.city) + " · " + esc(t.badge) + (beaten[t.id] ? " ✓" : "") + "</small>" + trow(t.team) +
+      (has ? pct(chance(t)) + "<br>" : "") + "<small>" + (beaten[t.id] ? "Rematch, no reward" : prize(t.reward)) + "</small>" +
+      '<button class="btn" ' + (used || !has ? "disabled" : "") + ' onclick="act(()=>doGym(\'' + t.id + '\'))">' + (used ? "Tried today" : beaten[t.id] ? "Rematch" : "Challenge") + "</button></div>";
+  });
+  h += "<h3>Elite Four & Champion</h3>";
+  if (badges < KANTO.gyms.length) return h + '<div class="panel"><b>Locked</b><p>Win all 8 badges first (' + badges + "/8).</p></div>";
+  const line = KANTO.elite4.concat([KANTO.champion]);
+  let all = 1; line.forEach((t) => { if (has) all *= chance(t); });
+  h += '<div class="panel"><small>Beat all five back to back. Lose once and the run ends. One run per day.</small>' +
+    line.map((t) => "<div><hr><b>" + esc(t.name) + (beaten[t.id] ? " ✓" : "") + "</b>" + trow(t.team) + (has ? pct(chance(t)) + "<br>" : "") + "<small>" + (beaten[t.id] ? "Already beaten" : prize(t.reward)) + "</small></div>").join("") +
+    (has ? "<hr>" + pct(all).replace("win chance", "to clear all five") : "") +
+    '<button class="btn" ' + (tried.elite4 === td || !has ? "disabled" : "") + ' onclick="act(doElite)">' + (tried.elite4 === td ? "Tried today" : "Start the run") + "</button></div>";
+  return h;
+}
+
+function doGym(id) {
+  const t = KANTO.gyms.find((g) => g.id === id), r = battleTrainer(S, t, today());
+  br = { title: t.name, parts: [{ name: t.name, won: r.won, log: r.log, reward: r.reward }] };
+}
+function doElite() { br = { title: "Elite Four run", parts: eliteRun(S, KANTO, today()) }; }
+
+function battleModal() {
+  if (!br) return "";
+  return '<div class="ov" onclick="if(event.target===this){br=null;render()}"><div class="panel sheet"><h2>' + esc(br.title) + "</h2>" +
+    br.parts.map((p) => '<p class="' + (p.won ? "good" : "warn") + '"><b>' + esc(p.name) + (p.won ? " defeated!" : " wins this time") + '</b></p><small class="log">' + p.log.map(esc).join("<br>") + "</small>" +
+      (p.reward ? '<p class="good">+' + p.reward.amount + " " + LABEL[p.reward.currency] + "</p>" : "")).join("") +
+    '<button class="btn ghost" onclick="br=null;render()">Close</button></div></div>';
 }
 
 // ---------- account ----------
