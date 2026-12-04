@@ -5,7 +5,7 @@ const KIND = { daily: "Daily", habit: "Habit", fight: "Inner fight" };
 const TIERS = [["standard", "Standard", "coins"], ["pseudo", "Pseudo-Legendary", "pseudo"], ["mythical", "Mythical", "pseudo"], ["legendary", "Legendary", "legendary"]];
 const ITEM = { stone: "Stone", trade: "Link Cable", mega: "Mega Stone" };
 let S = load(), tab = "tasks", kind = "daily", draft = "", days = "", detail = null, tt;
-let br = null, pv = {};
+let br = null, pv = {}, hist = false, evoQ = [], evoCur = null;
 let menu = false, loginErr = "", em = "", pw = "", syncT, dirty = false, last = ser(S);
 
 function load() {
@@ -73,13 +73,16 @@ function doDaily(id) {
   if (!t || t.done || !p) return;
   const was = {}; S.pokemon.forEach((q) => (was[q.id] = q.species));
   const lv = p.level;
-  completeDaily(S, p.id); t.done = true;
-  const ev = S.pokemon.filter((q) => was[q.id] !== q.species)[0];
-  toast(ev ? was[ev.id] + " evolved into " + ev.species + "!" : p.level > lv ? p.species + " grew to Lv " + p.level + "!" : "+" + CFG.daily.coinsPerTask + " coin, +" + CFG.daily.expPerTask + " EXP");
+  completeDaily(S, p.id); t.done = true; logDay("daily");
+  const bonus = dailyClear(S, S.daily[today()], today(), p.id);
+  const evd = S.pokemon.filter((q) => was[q.id] !== q.species);
+  evd.forEach((q) => celebrate(was[q.id], q.species));
+  if (bonus) toast("All dailies cleared! Bonus +" + CFG.dailyClear.coins + " coins, +" + CFG.dailyClear.exp + " EXP");
+  else if (!evd.length) toast(p.level > lv ? p.species + " grew to Lv " + p.level + "!" : "+" + CFG.daily.coinsPerTask + " coins, +" + CFG.daily.expPerTask + " EXP");
 }
 function doDay(id) {
   const t = S.tasks.find((x) => x.id === id);
-  completeTaskDay(S, id, today());
+  completeTaskDay(S, id, today()); logDay(t.kind);
   toast(t.bonus ? "Task cleared! Bonus +" + t.bonus : "+" + CFG[t.kind].perDay + " " + CFG[t.kind].currency);
 }
 function buy(tier, i) {
@@ -90,7 +93,7 @@ function buy(tier, i) {
 function evo(pid, k) {
   const p = S.pokemon.find((x) => x.id === pid), was = p.species;
   evolveWithItem(S, pid, SP[was].evolutions[k].to);
-  toast(was + " became " + p.species + "!");
+  celebrate(was, p.species);
 }
 
 // ---------- views ----------
@@ -118,7 +121,7 @@ function viewTasks() {
     (kind === "daily" ? "<small>+" + CFG.daily.coinsPerTask + " coin and +" + CFG.daily.expPerTask + " EXP each (team members +" + Math.round(CFG.daily.expPerTask * CFG.expShare.base) + " or more)</small>"
       : '<input type="number" min="' + c.minDays + '" placeholder="Days (min ' + c.minDays + ')" value="' + esc(days) + '" oninput="days=this.value"><small>+' + c.perDay + " " + c.currency + "/day, +" + c.bonusPerDay + "/day bonus for a perfect run</small>") +
     '<button class="btn" onclick="act(addItem)">Add task</button></section>';
-  h += "<h3>Daily</h3>" + (list.length ? list.map((t) => '<div class="panel task' + (t.done ? " done" : "") + '"><button class="ck" onclick="act(()=>doDaily(' + t.id + '))">' + (t.done ? "✓" : "") + "</button><span>" + esc(t.name) + "</span></div>").join("") : '<p class="empty">No daily tasks yet. Add some above!</p>');
+  h += "<h3>Daily <small>" + dailyNote(list) + "</small></h3>" + (list.length ? list.map((t) => '<div class="panel task' + (t.done ? " done" : "") + '"><button class="ck" onclick="act(()=>doDaily(' + t.id + '))">' + (t.done ? "✓" : "") + "</button><span>" + esc(t.name) + "</span></div>").join("") : '<p class="empty">No daily tasks yet. Add some above!</p>');
   [["habit", "Habit builder"], ["fight", "Inner fights"]].forEach((k) => {
     const ts = S.tasks.filter((t) => t.kind === k[0] && t.status === "active");
     h += "<h3>" + k[1] + "</h3>" + (ts.map(taskCard).join("") || '<p class="empty">None active.</p>');
@@ -158,8 +161,64 @@ function render() {
   const body = !has ? viewStarter() : tab === "tasks" ? viewTasks() : tab === "pokemon" ? viewParty() : tab === "battle" ? viewBattle() : viewShop();
   $("#app").innerHTML =
     '<header><div class="ball"></div><h1>POKÉ QUEST</h1><div class="chips">' + chip("c1", S.coins, "COIN") + chip("c2", S.pseudo, "PSEUDO") + chip("c3", S.legendary, "LEGEND") + '</div><button class="gear" onclick="menu=true;render()">⚙</button></header><main>' + body + "</main>" +
-    (has ? "<nav>" + [["tasks", "Tasks"], ["pokemon", "Pokémon"], ["battle", "Battle"], ["shop", "Shop"]].map((t) => '<button class="' + (tab === t[0] ? "on" : "") + '" onclick="tab=\'' + t[0] + '\';render()">' + t[1] + "</button>").join("") + "</nav>" : "") + modal() + menuModal() + battleModal();
+    (has ? "<nav>" + [["tasks", "Tasks"], ["pokemon", "Pokémon"], ["battle", "Battle"], ["shop", "Shop"]].map((t) => '<button class="' + (tab === t[0] ? "on" : "") + '" onclick="tab=\'' + t[0] + '\';render()">' + t[1] + "</button>").join("") + "</nav>" : "") + modal() + menuModal() + battleModal() + histModal() + evoModal();
   save();
+}
+
+// ---------- history ----------
+const dayTotal = (d) => (d ? (d.daily || 0) + (d.habit || 0) + (d.fight || 0) : 0);
+function shiftDay(s, n) {
+  const d = new Date(s + "T00:00:00"), p = (x) => String(x).padStart(2, "0");
+  d.setDate(d.getDate() + n);
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+function logDay(kind) {
+  const h = (S.history = S.history || {}), d = (h[today()] = h[today()] || {});
+  d[kind] = (d[kind] || 0) + 1;
+}
+function histStats() {
+  const h = S.history || {}, keys = Object.keys(h).filter((k) => dayTotal(h[k]) > 0).sort();
+  const tot = { daily: 0, habit: 0, fight: 0 };
+  let best = 0, run = 0, prev = null;
+  keys.forEach((k) => {
+    ["daily", "habit", "fight"].forEach((x) => (tot[x] += h[k][x] || 0));
+    run = prev && dayDiff(prev, k) === 1 ? run + 1 : 1; best = Math.max(best, run); prev = k;
+  });
+  let cur = 0, k = today();
+  if (!dayTotal(h[k])) k = shiftDay(k, -1);
+  while (dayTotal(h[k])) { cur++; k = shiftDay(k, -1); }
+  return { cur: cur, best: best, days: keys.length, tot: tot };
+}
+function dailyNote(list) {
+  const c = CFG.dailyClear, done = list.filter((t) => t.done).length;
+  if (S.clearedOn === today()) return "all cleared ✓";
+  return done + "/" + list.length + (list.length < c.minTasks ? " · add " + (c.minTasks - list.length) + " more for the clear bonus" : " · clear all for +" + c.coins + " coins");
+}
+function histModal() {
+  if (!hist) return "";
+  const s = histStats(), h = S.history || {}, cells = [];
+  for (let i = 83; i >= 0; i--) {
+    const k = shiftDay(today(), -i), n = dayTotal(h[k]);
+    cells.push('<i class="hc h' + (n === 0 ? 0 : n < 3 ? 1 : n < 6 ? 2 : 3) + '" title="' + k + ": " + n + '"></i>');
+  }
+  return '<div class="ov" onclick="if(event.target===this){hist=false;render()}"><div class="panel sheet"><h2>History</h2>' +
+    "<p><b>" + s.cur + "</b> day streak · best <b>" + s.best + "</b> · <b>" + s.days + '</b> active days</p><div class="heat">' + cells.join("") + "</div><small>Last 12 weeks</small>" +
+    "<p>Dailies <b>" + s.tot.daily + "</b> · Habit days <b>" + s.tot.habit + "</b> · Fight days <b>" + s.tot.fight + "</b><br>Badges <b>" +
+    KANTO.gyms.filter((g) => (S.beaten || {})[g.id]).length + "/8</b> · Pokémon <b>" + S.pokemon.length + '</b></p><button class="btn ghost" onclick="hist=false;render()">Close</button></div></div>';
+}
+
+// ---------- evolution screen ----------
+function celebrate(a, b) { evoQ.push({ from: a, to: b, stage: 0 }); if (!evoCur) nextEvo(); }
+function nextEvo() {
+  const e = (evoCur = evoQ.shift() || null);
+  if (e) setTimeout(() => { if (evoCur === e && e.stage === 0) { e.stage = 1; render(); } }, 2400);
+}
+function evoSkip() { if (evoCur.stage === 0) evoCur.stage = 1; else nextEvo(); render(); }
+function evoModal() {
+  if (!evoCur) return "";
+  const e = evoCur, s = e.stage === 0;
+  return '<div class="evo" onclick="evoSkip()"><div class="' + (s ? "fl" : "pp") + '">' + spr(s ? e.from : e.to, 3) + "</div><p>" +
+    (s ? "What? " + esc(e.from) + " is evolving!" : "Congratulations!<br>" + esc(e.from) + " evolved into " + esc(e.to) + "!<br><small>tap to continue</small>") + "</p></div>";
 }
 
 // ---------- battle ----------
@@ -228,7 +287,7 @@ async function doLogin() {
 function menuModal() {
   if (!menu) return "";
   return '<div class="ov" onclick="if(event.target===this){menu=false;render()}"><div class="panel sheet"><h2>Trainer</h2><p>' + esc(cloud.user.email || "") +
-    '</p><button class="btn" onclick="exportSave()">Export backup</button><button class="btn ghost" onclick="act(logout)">Log out</button><button class="btn ghost" onclick="menu=false;render()">Close</button></div></div>';
+    '</p><button class="btn" onclick="menu=false;hist=true;render()">History</button><button class="btn" onclick="exportSave()">Export backup</button><button class="btn ghost" onclick="act(logout)">Log out</button><button class="btn ghost" onclick="menu=false;render()">Close</button></div></div>';
 }
 function exportSave() {
   const a = document.createElement("a");
