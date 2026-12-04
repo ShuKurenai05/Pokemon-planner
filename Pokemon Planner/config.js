@@ -1,6 +1,6 @@
 // All balance numbers live here. Rebalance by editing this file, not the engine.
 const CONFIG = {
-  daily: { coinsPerTask: 1, expPerTask: 10 },
+  daily: { coinsPerTask: 2, expPerTask: 10 },
 
   // habit -> pseudo currency (pseudo-legendaries + mythicals)
   // fight -> legendary currency
@@ -16,9 +16,19 @@ const CONFIG = {
   // optional evolutions: paid in daily coins, applied immediately
   itemCosts: { stone: 20, trade: 30, mega: 60 },
 
-  // team members (other than your partner) get this share of daily-task EXP
-  expShare: 0.4,
+  // Team members (other than your partner) get a share of daily-task EXP. The further a member is
+  // below your highest-level team member, the bigger its share, so new unlocks catch up.
+  // share = min(max, base + perLevelBehind * levelsBehind)
+  expShare: { base: 0.4, perLevelBehind: 0.05, max: 1.5 },
   teamSize: 6,
+
+  // Fight simulator. sharpness: how decisive a power gap is. typeStep: power multiplier per
+  // type-advantage step (a super-effective edge = 1 step). sims: runs used for the win-chance preview.
+  battle: {
+    sharpness: 6, typeStep: 1.25, hpFloor: 0.1, sims: 2000,
+    tier: { standard: 1, pseudo: 1.1, mythical: 1.15, legendary: 1.15 },
+    stage: { early: 0.85, middle: 0.95, single: 1, final: 1.1, mega: 1.25 },
+  },
 
   startLevel: 1,
   maxLevel: 100,
