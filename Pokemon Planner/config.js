@@ -1,6 +1,8 @@
 // All balance numbers live here. Rebalance by editing this file, not the engine.
 const CONFIG = {
   daily: { coinsPerTask: 2, expPerTask: 10 },
+  // finish every daily task for the day (needs at least minTasks) for a one-time bonus
+  dailyClear: { minTasks: 3, coins: 5, exp: 10 },
 
   // habit -> pseudo currency (pseudo-legendaries + mythicals)
   // fight -> legendary currency
