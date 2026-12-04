@@ -9,7 +9,7 @@ const CURRENCY_OF = { standard: "coins", pseudo: "pseudo", mythical: "pseudo", l
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
 function newState() {
-  return { coins: 0, pseudo: 0, legendary: 0, pokemon: [], tasks: [], nextId: 1 };
+  return { coins: 0, pseudo: 0, legendary: 0, pokemon: [], team: [], tasks: [], nextId: 1 };
 }
 
 // ---------- EXP, levels, level-based evolution ----------
@@ -29,7 +29,20 @@ function addExp(state, pokeId, amount) {
 // ---------- daily tasks: coins + EXP to the Pokemon you choose ----------
 function completeDaily(state, pokeId) {
   state.coins += CFG.daily.coinsPerTask;
+  const share = Math.round(CFG.daily.expPerTask * CFG.expShare);
+  (state.team || []).forEach((id) => { if (id !== pokeId) addExp(state, id, share); });
   return addExp(state, pokeId, CFG.daily.expPerTask);
+}
+
+// ---------- team of up to 6 ----------
+function setTeamMember(state, pokeId, on) {
+  state.team = state.team || [];
+  const i = state.team.indexOf(pokeId);
+  if (on && i < 0) {
+    if (state.team.length >= CFG.teamSize) throw new Error(`Your team is full (${CFG.teamSize})`);
+    state.team.push(pokeId);
+  }
+  if (!on && i >= 0) state.team.splice(i, 1);
 }
 
 // ---------- habit builder / inner fights ----------
@@ -105,4 +118,4 @@ function evolveWithItem(state, pokeId, target) {
 }
 
 if (typeof module !== "undefined")
-  module.exports = { newState, addExp, completeDaily, addTask, completeTaskDay, settle, unlock, evolveWithItem, dayDiff };
+  module.exports = { newState, addExp, completeDaily, setTeamMember, addTask, completeTaskDay, settle, unlock, evolveWithItem, dayDiff };
