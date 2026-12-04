@@ -70,9 +70,11 @@ function addItem() {
 function doDaily(id) {
   const t = (S.daily[today()] || []).find((x) => x.id === id), p = partner();
   if (!t || t.done || !p) return;
-  const was = p.species, lv = p.level;
+  const was = {}; S.pokemon.forEach((q) => (was[q.id] = q.species));
+  const lv = p.level;
   completeDaily(S, p.id); t.done = true;
-  toast(p.species !== was ? was + " evolved into " + p.species + "!" : p.level > lv ? p.species + " grew to Lv " + p.level + "!" : "+" + CFG.daily.coinsPerTask + " coin, +" + CFG.daily.expPerTask + " EXP");
+  const ev = S.pokemon.filter((q) => was[q.id] !== q.species)[0];
+  toast(ev ? was[ev.id] + " evolved into " + ev.species + "!" : p.level > lv ? p.species + " grew to Lv " + p.level + "!" : "+" + CFG.daily.coinsPerTask + " coin, +" + CFG.daily.expPerTask + " EXP");
 }
 function doDay(id) {
   const t = S.tasks.find((x) => x.id === id);
@@ -112,7 +114,7 @@ function viewTasks() {
     '<select onchange="S.partner=+this.value;render()">' + S.pokemon.map((q) => '<option value="' + q.id + '"' + (q.id === p.id ? " selected" : "") + ">" + esc(q.species) + " Lv " + q.level + "</option>").join("") + "</select></div></section>";
   h += '<section class="panel"><div class="seg">' + Object.keys(KIND).map((k) => '<button class="' + (k === kind ? "on" : "") + '" onclick="kind=\'' + k + '\';render()">' + KIND[k] + "</button>").join("") + "</div>" +
     '<input placeholder="New ' + KIND[kind].toLowerCase() + ' task..." value="' + esc(draft) + '" oninput="draft=this.value">' +
-    (kind === "daily" ? "<small>+" + CFG.daily.coinsPerTask + " coin and +" + CFG.daily.expPerTask + " EXP each</small>"
+    (kind === "daily" ? "<small>+" + CFG.daily.coinsPerTask + " coin and +" + CFG.daily.expPerTask + " EXP each (team members +" + Math.round(CFG.daily.expPerTask * CFG.expShare) + ")</small>"
       : '<input type="number" min="' + c.minDays + '" placeholder="Days (min ' + c.minDays + ')" value="' + esc(days) + '" oninput="days=this.value"><small>+' + c.perDay + " " + c.currency + "/day, +" + c.bonusPerDay + "/day bonus for a perfect run</small>") +
     '<button class="btn" onclick="act(addItem)">Add task</button></section>';
   h += "<h3>Daily</h3>" + (list.length ? list.map((t) => '<div class="panel task' + (t.done ? " done" : "") + '"><button class="ck" onclick="act(()=>doDaily(' + t.id + '))">' + (t.done ? "✓" : "") + "</button><span>" + esc(t.name) + "</span></div>").join("") : '<p class="empty">No daily tasks yet. Add some above!</p>');
@@ -125,7 +127,7 @@ function viewTasks() {
 
 function viewParty() {
   return '<div class="grid">' + S.pokemon.map((p) => '<button class="card" onclick="detail=' + p.id + ';render()">' + (p.id === S.partner ? '<i class="star">★</i>' : "") + spr(p.species, 1.5) +
-    "<b>" + esc(p.species) + "</b><small>Lv " + p.level + "</small>" + expBar(p) + '<span class="tier ' + p.tier + '">' + p.tier + "</span></button>").join("") + "</div>";
+    "<b>" + esc(p.species) + "</b><small>Lv " + p.level + "</small>" + expBar(p) + '<span class="tier ' + p.tier + '">' + p.tier + "</span>" + ((S.team || []).indexOf(p.id) >= 0 ? '<span class="tier" style="background:#4cb050">team</span>' : "") + "</button>").join("") + "</div>";
 }
 
 function viewShop() {
@@ -138,11 +140,13 @@ function viewShop() {
 
 function modal() {
   const p = S.pokemon.find((x) => x.id === detail); if (!p) return "";
+  const onTeam = (S.team || []).indexOf(p.id) >= 0;
   const evs = SP[p.species].evolutions.map((e, k) => e.method === "level"
     ? "<p>Evolves into <b>" + esc(e.to) + "</b> at Lv " + e.level + " (automatic)</p>"
     : '<button class="btn" onclick="act(()=>evo(' + p.id + "," + k + '))">' + ITEM[e.method] + " → " + esc(e.to) + " · " + CFG.itemCosts[e.method] + " coins</button>").join("");
   return '<div class="ov" onclick="if(event.target===this){detail=null;render()}"><div class="panel sheet">' + spr(p.species, 3) + "<h2>" + esc(p.species) + " <small>Lv " + p.level + "</small></h2>" + expBar(p) +
     '<span class="tier ' + p.tier + '">' + p.tier + "</span>" + (evs || "<p>Fully evolved.</p>") +
+    '<button class="btn" onclick="act(()=>setTeamMember(S,' + p.id + ',' + !onTeam + '))">' + (onTeam ? "Remove from team" : "Add to team") + " (" + (S.team || []).length + "/" + CFG.teamSize + ")</button>" +
     '<button class="btn" onclick="S.partner=' + p.id + ';detail=null;render()">Make partner</button><button class="btn ghost" onclick="detail=null;render()">Close</button></div></div>';
 }
 
