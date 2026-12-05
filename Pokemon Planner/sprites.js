@@ -2,11 +2,21 @@
 // Put firered-leafgreen.png next to index.html.
 const SHEET = { file: "firered-leafgreen.png", cell: 64, cols: 16, width: 1024, height: 640 };
 
-// Galarian forms sheet: 5 columns x 4 rows of 96px cells, shown at `fit` x size to sit well next to the 64px sprites.
-const FORM_SHEET = { file: "galarian-forms.png", cell: 96, cols: 5, width: 480, height: 384, fit: 0.75 };
-const FORM_CELLS = [
-  "Meowth (Galarian)", "Ponyta (Galarian)", "Rapidash (Galarian)", "Slowpoke (Galarian)", "Slowbro (Galarian)",
-  "Farfetch'd (Galarian)", "Weezing (Galarian)", "Mr. Mime (Galarian)", "Articuno (Galarian)", "Zapdos (Galarian)", "Moltres (Galarian)",
+// Regional-form sheets: grids of 96px cells, names listed in cell order (row by row). They're shown at
+// FORM_FIT x size so they sit well next to the 64px sprites. Add more sheets here (Hisuian, Megas...) the same way.
+const FORM_CELL = 96, FORM_FIT = 0.75;
+const FORM_SHEETS = [
+  {
+    file: "galarian-forms.png", cols: 5, width: 480, height: 384,
+    names: ["Meowth (Galarian)", "Ponyta (Galarian)", "Rapidash (Galarian)", "Slowpoke (Galarian)", "Slowbro (Galarian)",
+      "Farfetch'd (Galarian)", "Weezing (Galarian)", "Mr. Mime (Galarian)", "Articuno (Galarian)", "Zapdos (Galarian)", "Moltres (Galarian)"],
+  },
+  {
+    file: "alolan-forms.png", cols: 6, width: 576, height: 288,
+    names: ["Rattata (Alolan)", "Raticate (Alolan)", "Raichu (Alolan)", "Sandshrew (Alolan)", "Sandslash (Alolan)", "Vulpix (Alolan)",
+      "Ninetales (Alolan)", "Diglett (Alolan)", "Dugtrio (Alolan)", "Meowth (Alolan)", "Persian (Alolan)", "Geodude (Alolan)",
+      "Graveler (Alolan)", "Golem (Alolan)", "Grimer (Alolan)", "Muk (Alolan)", "Exeggutor (Alolan)", "Marowak (Alolan)"],
+  },
 ];
 
 const DEX = [
@@ -39,13 +49,14 @@ function parseName(name) {
 // plus a form label (form !== null) until we add real art for them.
 function spriteInfo(name, scale) {
   scale = scale || 2;
-  const k = FORM_CELLS.indexOf(name);
-  if (k >= 0) {
-    const f = FORM_SHEET, px = f.cell * f.fit * scale;
+  for (let s = 0; s < FORM_SHEETS.length; s++) {
+    const f = FORM_SHEETS[s], k = f.names.indexOf(name);
+    if (k < 0) continue;
+    const px = FORM_CELL * FORM_FIT * scale;
     return {
       style: "display:inline-block;width:" + px + "px;height:" + px + "px;" +
         "background:url(" + f.file + ") -" + (k % f.cols) * px + "px -" + Math.floor(k / f.cols) * px + "px / " +
-        f.width * f.fit * scale + "px " + f.height * f.fit * scale + "px no-repeat;image-rendering:pixelated;",
+        f.width * FORM_FIT * scale + "px " + f.height * FORM_FIT * scale + "px no-repeat;image-rendering:pixelated;",
       form: null,
     };
   }
