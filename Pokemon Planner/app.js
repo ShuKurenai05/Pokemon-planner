@@ -4,12 +4,16 @@ const STARTERS = ["Bulbasaur", "Charmander", "Squirtle", "Pikachu"];
 const KIND = { daily: "Daily", habit: "Habit", fight: "Inner fight" };
 const TIERS = [["standard", "Standard", "coins"], ["pseudo", "Pseudo-Legendary", "pseudo"], ["mythical", "Mythical", "pseudo"], ["legendary", "Legendary", "legendary"]];
 const ITEM = { stone: "Stone", trade: "Link Cable", mega: "Mega Stone" };
+let guest = false;
+try { guest = localStorage.getItem("pq_guest") === "1"; } catch (e) {}
+// each account (and guest mode) keeps its own local save, so people sharing a browser never mix saves
+function skey() { return KEY + ":" + (cloud.user ? cloud.user.uid : guest ? "guest" : "none"); }
 let S = load(), tab = "tasks", kind = "daily", draft = "", days = "", detail = null, tt;
 let br = null, pv = {}, hist = false, evoQ = [], evoCur = null;
 let menu = false, loginErr = "", em = "", pw = "", syncT, dirty = false, last = ser(S);
 
 function load() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) return s; } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem(skey())); if (s) return s; } catch (e) {}
   const n = newState(); n.daily = {}; n.partner = null; return n;
 }
 // updatedAt is ignored when checking for changes, so just opening the app never counts as an edit
@@ -18,7 +22,7 @@ function save() {
   const j = ser(S);
   if (j === last) return;
   last = j; S.updatedAt = Date.now();
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  try { localStorage.setItem(skey(), JSON.stringify(S)); } catch (e) {}
   if (cloud.user) { dirty = true; clearTimeout(syncT); syncT = setTimeout(sync, 800); }
 }
 async function sync() {
@@ -33,7 +37,7 @@ async function pullCloud() {
     const r = await cloud.pull();
     if (r && (r.updatedAt || 0) > (S.updatedAt || 0)) {
       S = r; last = ser(S);
-      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+      try { localStorage.setItem(skey(), JSON.stringify(S)); } catch (e) {}
       toast("Synced from cloud");
     } else { dirty = true; await sync(); }
   } catch (e) { toast(e.message); }
@@ -155,7 +159,7 @@ function modal() {
 }
 
 function render() {
-  if (!cloud.user) { $("#app").innerHTML = viewLogin(); return; }
+  if (!cloud.user && !guest) { $("#app").innerHTML = viewLogin(); return; }
   settle(S, today());
   const has = S.pokemon.length;
   const body = !has ? viewStarter() : tab === "tasks" ? viewTasks() : tab === "pokemon" ? viewParty() : tab === "battle" ? viewBattle() : viewShop();
@@ -278,23 +282,42 @@ function viewLogin() {
   return '<header><div class="ball"></div><h1>POKÉ QUEST</h1></header><main><section class="panel"><h2>Trainer login</h2>' +
     '<input type="email" placeholder="Email" value="' + esc(em) + '" oninput="em=this.value">' +
     '<input type="password" placeholder="Password" oninput="pw=this.value" onkeydown="if(event.key===\'Enter\')doLogin()">' +
-    (loginErr ? '<p class="warn">' + esc(loginErr) + "</p>" : "") + '<button class="btn" onclick="doLogin()">Log in</button></section></main>';
+    (loginErr ? '<p class="warn">' + esc(loginErr) + "</p>" : "") + '<button class="btn" onclick="doLogin()">Log in</button>' +
+    '<button class="btn ghost" onclick="enterGuest()">Try as guest</button><small>Guest progress stays on this device only and never touches anyone\'s account.</small></section></main>';
 }
 async function doLogin() {
-  try { await cloud.login(em.trim(), pw); loginErr = ""; pw = ""; await pullCloud(); }
+  try {
+    await cloud.login(em.trim(), pw); loginErr = ""; pw = "";
+    guest = false; try { localStorage.removeItem("pq_guest"); } catch (e) {}
+    S = load(); last = ser(S);
+    await pullCloud();
+  }
   catch (e) { loginErr = e.message; render(); }
 }
 function menuModal() {
   if (!menu) return "";
-  return '<div class="ov" onclick="if(event.target===this){menu=false;render()}"><div class="panel sheet"><h2>Trainer</h2><p>' + esc(cloud.user.email || "") +
-    '</p><button class="btn" onclick="menu=false;hist=true;render()">History</button><button class="btn" onclick="exportSave()">Export backup</button><button class="btn ghost" onclick="act(logout)">Log out</button><button class="btn ghost" onclick="menu=false;render()">Close</button></div></div>';
+  return '<div class="ov" onclick="if(event.target===this){menu=false;render()}"><div class="panel sheet"><h2>Trainer</h2><p>' + esc(cloud.user ? cloud.user.email || "" : "Guest (saved on this device only)") +
+    '</p><button class="btn" onclick="menu=false;hist=true;render()">History</button><button class="btn" onclick="exportSave()">Export backup</button><button class="btn ghost" onclick="logout()">' + (cloud.user ? "Log out" : "Exit guest mode") + '</button>' + (cloud.user ? "" : '<button class="btn ghost" onclick="resetGuest()">Reset guest data</button>') + '<button class="btn ghost" onclick="menu=false;render()">Close</button></div></div>';
 }
 function exportSave() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: "application/json" }));
   a.download = "pokequest-backup-" + today() + ".json"; a.click();
 }
-function logout() { cloud.logout(); menu = false; }
+function enterGuest() {
+  guest = true; try { localStorage.setItem("pq_guest", "1"); } catch (e) {}
+  S = load(); last = ser(S); render();
+}
+async function logout() {
+  if (cloud.user) { await sync(); cloud.logout(); }   // push any unsynced changes first
+  guest = false; try { localStorage.removeItem("pq_guest"); } catch (e) {}
+  menu = false; S = load(); last = ser(S); render();
+}
+function resetGuest() {
+  if (!confirm("Erase all guest progress on this device?")) return;
+  try { localStorage.removeItem(skey()); } catch (e) {}
+  menu = false; S = load(); last = ser(S); render();
+}
 
 render();
 pullCloud();
