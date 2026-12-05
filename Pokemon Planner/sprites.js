@@ -17,6 +17,14 @@ const FORM_SHEETS = [
       "Ninetales (Alolan)", "Diglett (Alolan)", "Dugtrio (Alolan)", "Meowth (Alolan)", "Persian (Alolan)", "Geodude (Alolan)",
       "Graveler (Alolan)", "Golem (Alolan)", "Grimer (Alolan)", "Muk (Alolan)", "Exeggutor (Alolan)", "Marowak (Alolan)"],
   },
+  {
+    // already at normal sprite size, so cell 80 shown at 1x. Megas are artwork converted to pixel style (placeholders).
+    file: "other-forms.png", cols: 6, width: 480, height: 320, cell: 80, fit: 1,
+    names: ["Growlithe (Hisuian)", "Arcanine (Hisuian)", "Voltorb (Hisuian)", "Electrode (Hisuian)",
+      "Tauros (Paldean, Combat)", "Tauros (Paldean, Blaze)", "Tauros (Paldean, Aqua)",
+      "Venusaur (Mega)", "Charizard (Mega X)", "Charizard (Mega Y)", "Blastoise (Mega)", "Beedrill (Mega)", "Pidgeot (Mega)", "Alakazam (Mega)",
+      "Slowbro (Mega)", "Gengar (Mega)", "Kangaskhan (Mega)", "Pinsir (Mega)", "Gyarados (Mega)", "Aerodactyl (Mega)", "Mewtwo (Mega X)", "Mewtwo (Mega Y)"],
+  },
 ];
 
 const DEX = [
@@ -52,11 +60,11 @@ function spriteInfo(name, scale) {
   for (let s = 0; s < FORM_SHEETS.length; s++) {
     const f = FORM_SHEETS[s], k = f.names.indexOf(name);
     if (k < 0) continue;
-    const px = FORM_CELL * FORM_FIT * scale;
+    const fit = f.fit || FORM_FIT, px = (f.cell || FORM_CELL) * fit * scale;
     return {
       style: "display:inline-block;width:" + px + "px;height:" + px + "px;" +
         "background:url(" + f.file + ") -" + (k % f.cols) * px + "px -" + Math.floor(k / f.cols) * px + "px / " +
-        f.width * FORM_FIT * scale + "px " + f.height * FORM_FIT * scale + "px no-repeat;image-rendering:pixelated;",
+        f.width * fit * scale + "px " + f.height * fit * scale + "px no-repeat;image-rendering:pixelated;",
       form: null,
     };
   }
